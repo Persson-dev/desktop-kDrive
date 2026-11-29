@@ -1,0 +1,243 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 8761569515..75a4e332d4 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -302,7 +302,7 @@ elseif(BUILD_CLIENT)
+         if(NOT VFS_SHARED_LIBRARY)
+              message(FATAL_ERROR "Unable to find vfs.dll in VFS_DIRECTORY='${VFS_DIRECTORY}'. Please verify that VFS_DIRECTORY points to the directory containing the VFS runtime library.")
+         endif()
+-        file(COPY ${VFS_SHARED_LIBRARY} DESTINATION ${BIN_OUTPUT_DIRECTORY})  
++        file(COPY ${VFS_SHARED_LIBRARY} DESTINATION ${BIN_OUTPUT_DIRECTORY})
+         install(FILES ${VFS_SHARED_LIBRARY} DESTINATION ${CMAKE_INSTALL_BINDIR})
+ 
+         # Sentry
+@@ -315,7 +315,7 @@ elseif(BUILD_CLIENT)
+         if(NOT SENTRY_SHARED_LIBRARY)
+              message(FATAL_ERROR "Unable to find sentry.dll in CONAN_RUNTIME_LIB_DIRS='${CONAN_RUNTIME_LIB_DIRS}'. Please verify that CONAN_RUNTIME_LIB_DIRS points to the directory containing the Sentry runtime library.")
+         endif()
+-        file(COPY ${SENTRY_SHARED_LIBRARY} DESTINATION ${BIN_OUTPUT_DIRECTORY})  
++        file(COPY ${SENTRY_SHARED_LIBRARY} DESTINATION ${BIN_OUTPUT_DIRECTORY})
+         install(FILES ${SENTRY_SHARED_LIBRARY} DESTINATION ${CMAKE_INSTALL_BINDIR})
+ 
+         # Crashpad_handler
+@@ -325,7 +325,7 @@ elseif(BUILD_CLIENT)
+                 NO_DEFAULT_PATH NO_CACHE
+         )
+         message(STATUS "crashpad_handler found in ${CRASHPAD_HANDLER_PROGRAM}")
+-        file(COPY ${CRASHPAD_HANDLER_PROGRAM} DESTINATION ${BIN_OUTPUT_DIRECTORY})  
++        file(COPY ${CRASHPAD_HANDLER_PROGRAM} DESTINATION ${BIN_OUTPUT_DIRECTORY})
+         install(PROGRAMS ${CRASHPAD_HANDLER_PROGRAM} DESTINATION ${CMAKE_INSTALL_BINDIR})
+     else()
+         # Default sync exclude list
+@@ -344,11 +344,6 @@ elseif(BUILD_CLIENT)
+         if(TARGET sentry_crashpad::crashpad_handler)
+             get_target_property(CRASHPAD_HANDLER_PROGRAM sentry_crashpad::crashpad_handler IMPORTED_LOCATION)
+             message(STATUS "crashpad_handler found in ${CRASHPAD_HANDLER_PROGRAM}")
+-            if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+-                file(COPY ${CRASHPAD_HANDLER_PROGRAM} DESTINATION ${BIN_OUTPUT_DIRECTORY})
+-            else()
+-                install(PROGRAMS ${CRASHPAD_HANDLER_PROGRAM} DESTINATION ${CMAKE_INSTALL_BINDIR})
+-            endif()
+         else()
+             message(WARNING "crashpad_handler target not found (sentry_crashpad::crashpad_handler)")
+         endif()
+diff --git a/src/3rdparty/keychain b/src/3rdparty/keychain
+index 1865e69fe2..8846e78a1e 160000
+--- a/src/3rdparty/keychain
++++ b/src/3rdparty/keychain
+@@ -1 +1 @@
+-Subproject commit 1865e69fe29e352cdafe613e878f572c907d39d7
++Subproject commit 8846e78a1ea72a06a5da17b7f3493dd1c76c0a88
+diff --git a/src/gui/clientgui.cpp b/src/gui/clientgui.cpp
+index 3abd426955..cf6631bc31 100644
+--- a/src/gui/clientgui.cpp
++++ b/src/gui/clientgui.cpp
+@@ -1548,15 +1548,7 @@ void ClientGui::onShutdown() {
+ }
+ 
+ bool ClientGui::osRequireMenuTray() const {
+-#ifdef Q_OS_LINUX
+-    QString type;
+-    if (QString version; KDC::GuiUtility::getLinuxDesktopType(type, version)) {
+-        if (type.contains("GNOME") && version.toDouble() >= 40) {
+-            return true;
+-        }
+-    }
+-#endif
+-    return false;
++    return true;
+ }
+ 
+ void ClientGui::raiseDialog(QWidget *raiseWidget) {
+diff --git a/src/gui/preferenceswidget.cpp b/src/gui/preferenceswidget.cpp
+index bde105365a..cd899ec319 100644
+--- a/src/gui/preferenceswidget.cpp
++++ b/src/gui/preferenceswidget.cpp
+@@ -196,12 +196,7 @@ PreferencesWidget::PreferencesWidget(std::shared_ptr<ClientGui> gui, QWidget *pa
+         launchAtStartupSwitch->setCheckState(Qt::Checked);
+         launchAtStartupSwitch->setDisabled(true);
+     } else {
+-        bool hasLaunchAtStartup = false;
+-        exitCode = GuiRequests::hasLaunchOnStartup(hasLaunchAtStartup);
+-        if (exitCode != ExitCode::Ok) {
+-            qCWarning(lcPreferencesWidget()) << "Error in GuiRequests::hasLaunchOnStartup";
+-        }
+-        launchAtStartupSwitch->setCheckState(hasLaunchAtStartup ? Qt::Checked : Qt::Unchecked);
++        launchAtStartupSwitch->setCheckState(ParametersCache::instance()->parametersInfo().autoStart() ? Qt::Checked : Qt::Unchecked);
+     }
+     launchAtStartupBox->addWidget(launchAtStartupSwitch);
+     generalBloc->addSeparator();
+diff --git a/src/libcommon/utility/utility_linux.cpp b/src/libcommon/utility/utility_linux.cpp
+index 43a7892386..486abffa5f 100644
+--- a/src/libcommon/utility/utility_linux.cpp
++++ b/src/libcommon/utility/utility_linux.cpp
+@@ -49,12 +49,7 @@ static std::string homeDirectoryStr() {
+ }
+ 
+ SyncPath CommonUtility::getGenericAppSupportDir() {
+-    const auto homeDir = homeDirectoryStr();
+-    if (homeDir.empty()) return {};
+-
+-    SyncPath homePath(homeDir);
+-    std::string appSupportName(".config");
+-    SyncPath appSupportPath(homePath / appSupportName);
++    SyncPath appSupportPath(CommonUtility::envVarValue("XDG_CONFIG_HOME"));
+ 
+     std::error_code ec;
+     if (!std::filesystem::exists(appSupportPath, ec)) {
+diff --git a/src/libcommonserver/CMakeLists.txt b/src/libcommonserver/CMakeLists.txt
+index 3d5b454f95..721a8c73c4 100644
+--- a/src/libcommonserver/CMakeLists.txt
++++ b/src/libcommonserver/CMakeLists.txt
+@@ -4,7 +4,7 @@ else()
+     project(libcommonserver LANGUAGES C CXX)
+ endif()
+ 
+-find_package(Qt6 REQUIRED Core)
++find_package(Qt6 REQUIRED Core DBus)
+ find_package(SQLite3 3.53.0 REQUIRED)
+ find_package(Poco 1.13.3 REQUIRED Foundation Net JSON Util)
+ find_package(OpenSSL 3.1.0 REQUIRED SSL Crypto)
+@@ -137,7 +137,8 @@ target_link_libraries(${libcommonserver_NAME}
+     SQLite::SQLite3
+     Poco::Foundation Poco::Net Poco::JSON Poco::Util
+     OpenSSL::SSL OpenSSL::Crypto
+-    xxHash::xxhash)
++    xxHash::xxhash
++    Qt6::DBus)
+ 
+ if(WIN32)
+     target_link_libraries(${libcommonserver_NAME}
+diff --git a/src/libcommonserver/utility/utility_linux.cpp b/src/libcommonserver/utility/utility_linux.cpp
+index 39aebdce58..2d64033c27 100644
+--- a/src/libcommonserver/utility/utility_linux.cpp
++++ b/src/libcommonserver/utility/utility_linux.cpp
+@@ -40,8 +40,27 @@
+ #include <Poco/File.h>
+ #include <Poco/Exception.h>
+ 
++#include <QDBusInterface>
++#include <QDBusReply>
++#include <QRandomGenerator>
++
+ namespace KDC {
+ 
++// TODO: make this class actually do something ...
++class DBusHandler : public QObject {
++	Q_OBJECT
++  public:
++	DBusHandler(){}
++
++  public slots:
++	void launchAtStartupRequested(uint response, const QVariantMap& results) {
++	    // TODO: handle error
++	    // if (response > 0) {
++	    //     LOGW_WARN(logger(), L"DBus Error: the request to autostart was cancelled.");
++	    // }
++	}
++};
++
+ static const auto mimeType = "x-scheme-handler/kdrive";
+ 
+ namespace {
+@@ -207,44 +226,38 @@ bool Utility::hasLaunchOnStartup(const std::string &appName) {
+ }
+ 
+ bool Utility::setLaunchOnStartup(const std::string &appName, const std::string &guiName, bool enable) {
+-    const auto userAutoStartDirPath = getUserAutostartDir();
+-    const auto userAutoStartFilePath = userAutoStartDirPath / (appName + ".desktop");
+-    if (enable) {
+-        IoError ioError = IoError::Unknown;
+-        if (!std::filesystem::exists(userAutoStartDirPath) && !IoHelper::createDirectory(userAutoStartDirPath, false, ioError)) {
+-            LOGW_WARN(logger(), L"Could not create autostart folder: " << Utility::formatIoError(userAutoStartDirPath, ioError));
+-            return false;
+-        }
++	QDBusConnection sessionBus = QDBusConnection::sessionBus();
++    QDBusMessage msg = QDBusMessage::createMethodCall("org.freedesktop.portal.Desktop",
++                                                      "/org/freedesktop/portal/desktop",
++                                                      "org.freedesktop.portal.Background",
++                                                      "RequestBackground");
+ 
+-        std::ofstream autoStartFile{userAutoStartFilePath};
+-        if (!autoStartFile.is_open()) {
+-            LOGW_WARN(logger(), L"Could not create autostart desktop file: " << Utility::formatSyncPath(userAutoStartFilePath));
+-            return false;
+-        }
+-        const SyncPath appimageDir{CommonUtility::envVarValue("APPIMAGE")};
+-        LOGW_DEBUG(logger(), L"APPIMAGE: " << Utility::formatSyncPath(appimageDir));
+-        autoStartFile << "[Desktop Entry]" << std::endl;
+-        autoStartFile << "Name=" << guiName << std::endl;
+-        autoStartFile << "GenericName=File Synchronizer" << std::endl;
+-        autoStartFile << "Exec=" << "'" << appimageDir.native() << "'" << std::endl;
+-        autoStartFile << "Terminal=false" << std::endl;
+-        autoStartFile << "Icon=" << CommonUtility::toLower(appName) << std::endl;
+-        autoStartFile << "Categories=Network" << std::endl;
+-        autoStartFile << "Type=Application" << std::endl;
+-        autoStartFile << "StartupNotify=false" << std::endl;
+-        autoStartFile << "X-GNOME-Autostart-enabled=true" << std::endl;
+-        autoStartFile << "X-GNOME-Autostart-Delay=10" << std::endl;
+-        autoStartFile.close();
+-    } else {
+-        IoError ioError = IoError::Unknown;
+-        if (!IoHelper::deleteItem(userAutoStartFilePath, ioError)) {
+-            LOGW_WARN(logger(),
+-                      L"Could not remove autostart desktop file: " << Utility::formatIoError(userAutoStartDirPath, ioError));
+-            return false;
+-        }
++    QMap<QString, QVariant> options;
++    options["autostart"] = QVariant(enable);
++    options["reason"] = QVariant("Launch KDrive at startup");
++    int token = QRandomGenerator::global()->bounded(1000, 9999);
++    options["handle_token"] = QVariant(QString("com/infomaniak/kdrive/%1").arg(token));
++
++    msg << "" << options;
++
++    QDBusMessage response = sessionBus.call(msg);
++
++    QDBusObjectPath handle = response.arguments().at(0).value<QDBusObjectPath>();
++
++    DBusHandler dbusHandler;
++
++    bool res = sessionBus.connect("org.freedesktop.portal.Desktop",
++                                  handle.path(),
++                                  "org.freedesktop.portal.Request",
++                                  "Response",
++                                  &dbusHandler,
++                                  SLOT(launchAtStartupRequested(uint, QVariantMap)));
++
++    if (!res) {
++        LOGW_WARN(logger(), L"DBus Error: could not connect to org.freedesktop.portal.Request");
+     }
+ 
+-    return true;
++    return res;
+ }
+ 
+ bool Utility::hasSystemLaunchOnStartup(const std::string &) {
+@@ -416,3 +429,6 @@ bool Utility::runCommand(const std::string &launchPath, const std::vector<std::s
+ 
+ 
+ } // namespace KDC
++
++// I'm not competent enough to actually understand why does this work ...
++#include "utility_linux.moc"

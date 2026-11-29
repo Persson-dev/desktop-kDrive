@@ -86,11 +86,13 @@ modules:
     config-opts:
       - -DKDRIVE_THEME_DIR=/run/build/kdrive/infomaniak
       - -DCMAKE_BUILD_TYPE=Release
-      - -DFLATPAK_BUILD=YES
     sources:
       - type: git
         url: https://github.com/Infomaniak/desktop-kDrive
         tag: 4.0.4
+      - type: patch
+        path: kdrive.patch
+        use-git: true
 
   - name: kdrive-meta
     buildsystem: simple
